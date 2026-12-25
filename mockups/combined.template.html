@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Modeam preview</title>
+<style>*{margin:0}html,body{height:100%;background:#17191c;overflow:hidden}canvas{display:block;position:absolute;inset:0;margin:auto;outline:0}</style>
+</head><body><canvas id="c" tabindex="0" role="img" aria-label="Launcher preview"></canvas>
+<script>
+const TEX=/*TEX*/;const PICK=/*PICK*/;
+const F={A:"01110100011000111111100011000110001",B:"11110100011000111110100011000111110",C:"01111100001000010000100001000001111",D:"11110100011000110001100011000111110",E:"11111100001000011110100001000011111",F:"11111100001000011110100001000010000",G:"01111100001000010011100011000101111",H:"10001100011000111111100011000110001",I:"11111001000010000100001000010011111",K:"10001100101010011000101001001010001",L:"10000100001000010000100001000011111",M:"10001110111010110101100011000110001",N:"10001110011010110011100011000110001",O:"01110100011000110001100011000101110",P:"11110100011000111110100001000010000",R:"11110100011000111110101001001010001",S:"01111100001000001110000010000111110",T:"11111001000010000100001000010000100",U:"10001100011000110001100011000101110",V:"10001100011000110001100010101000100",W:"10001100011000110101101011101110001",Y:"10001100010101000100001000010000100"};
+const PACKS=[
+ {n:"SKY ISLES",sub:"Fabric 26.4.1 · 84 mods",last:"Played 2 hours ago",bg:"#7cc4d4",ink:"#16202b",top:"grass_block",under:"dirt",rock:"stone",ore:"gold_ore",kind:"tree"},
+ {n:"RED DEPTHS",sub:"NeoForge 1.21.1 · 142 mods",last:"Played yesterday",bg:"#3a1220",ink:"#fff4e6",top:"crimson_nylium",under:"netherrack",rock:"blackstone",ore:"nether_gold_ore",kind:"lava"},
+ {n:"FROSTLINE",sub:"Fabric 1.20.1 · 37 mods",last:"Played last week",bg:"#26437a",ink:"#fff4e6",top:"snow_block",under:"packed_ice",rock:"blue_ice",ore:"diamond_ore",kind:"ice"},
+ {n:"COPPER CITY",sub:"Forge 1.20.1 · 210 mods",last:"Never played",bg:"#dba548",ink:"#1d1a16",top:"cut_copper",under:"bricks",rock:"deepslate",ore:"gold_ore",kind:"city"}];
+PACKS.forEach(p=>{p.block=p.top;p.tp=0});
+const TPS=["Minecraft default","Programmer Art"];
+let screen="home",sel=0,face=0,pick=0,ptp=0,toast="",hot=[];
+const cv=document.getElementById("c"),main2d=cv.getContext("2d");let g=main2d;const C=Math.cos(Math.PI/6),calm=matchMedia("(prefers-reduced-motion:reduce)").matches;
+const rnd=(a,b,s)=>{const n=Math.sin(a*127.1+b*311.7+s*74.7)*43758.5;return n-Math.floor(n)};
+const mul=(h,f)=>"rgb("+[1,3,5].map(i=>Math.min(255,Math.round(parseInt(h.slice(i,i+2),16)*f)))+")";
+const img={},cache={};
+const T={};const ease=x=>1-Math.pow(1-x,3);
+function val(k){const a=T[k];if(!a)return 0;const x=calm?1:Math.min(1,(performance.now()-a.t)/a.d);return a.a+(a.b-a.a)*ease(x)}
+function to(k,b,d=260,from){T[k]={a:from??val(k),b,t:performance.now(),d};kick()}
+const moving=()=>!calm&&Object.values(T).some(a=>performance.now()-a.t<a.d);
+let queued=false;function kick(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;draw();if(moving())kick()})}}
+const mod4=n=>((n%4)+4)%4,rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function bgNow(){const v=val("pos"),i=Math.floor(v),f=v-i,a=rgb(PACKS[mod4(i)].bg),b=rgb(PACKS[mod4(i+1)].bg);return a.map((c,k)=>c+(b[k]-c)*f)}
+const css=(c,f=1)=>"rgb("+c.map(v=>Math.min(255,Math.round(v*f)))+")";
+function tex(block,side,tp,f){const k=[block,side,tp,f].join();if(cache[k])return cache[k];const i=img[tp+block+side],c=document.createElement("canvas");c.width=c.height=i.width;const x=c.getContext("2d");
+ x.fillStyle="#22301a";x.fillRect(0,0,c.width,c.width);x.drawImage(i,0,0);if(f<1){x.fillStyle=`rgba(8,6,20,${1-f})`;x.fillRect(0,0,c.width,c.width)}return cache[k]=c}
+function quad(t,a,b,d,o=.12){const w=t.width,k=o*w/16;g.save();g.transform((b[0]-a[0])/w,(b[1]-a[1])/w,(d[0]-a[0])/w,(d[1]-a[1])/w,a[0],a[1]);g.imageSmoothingEnabled=false;g.drawImage(t,-k,-k,w+2*k,w+2*k);g.restore()}
+function poly(p,f){g.fillStyle=f;g.beginPath();p.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.closePath();g.fill()}
+const tw=s=>s.length*6-1;
+function letters(s,map,fill){g.fillStyle=fill;g.beginPath();[...s].forEach((c,i)=>{const G=F[c];if(!G)return;for(let r=0;r<7;r++)for(let a=0;a<5;a++){if(G[r*5+a]!="1")continue;let b=a;while(b<4&&G[r*5+b+1]=="1")b++;const u=i*6;[[u+a,r],[u+b+1,r],[u+b+1,r+1.02],[u+a,r+1.02]].forEach((p,j)=>j?g.lineTo(...map(...p)):g.moveTo(...map(...p)));g.closePath();a=b}});g.fill()}
+function slab(s,x,y,px,f,edge){const d=Math.round(px*.9);for(let k=d;k>0;k-=2)letters(s,(u,v)=>[x+u*px+k,y+v*px+k],edge);letters(s,(u,v)=>[x+u*px,y+v*px],f)}
+function text(s,x,y,size,f,al="left"){g.font=`700 ${size}px system-ui,sans-serif`;g.textAlign=al;g.fillStyle=f;g.fillText(s,x,y);return g.measureText(s).width}
+function hint(x,k,l,p,act){const y=736;g.fillStyle="rgba(0,0,0,.35)";g.fillRect(x+4,y+4,40,40);g.fillStyle=p.ink;g.fillRect(x,y,40,40);text(k,x+20,y+28,k.length>1?16:22,p.bg,"center");const w=text(l,x+54,y+28,22,p.ink);hot.push([x,y,w+54,40,act]);return x+w+92}
+function oneBlock(b,tp,cx,cy,s,dim=1){const P=(x,y,z)=>[cx+(x-y)*C*s,cy+(x+y)*.5*s-z*s];quad(tex(b,"top",tp,dim),P(0,0,1),P(1,0,1),P(0,1,1));quad(tex(b,"left",tp,.8*dim),P(0,1,1),P(1,1,1),P(0,1,0));quad(tex(b,"right",tp,.58*dim),P(1,1,1),P(1,0,1),P(1,1,0))}
+function island(p,seed){const m=new Map(),put=(x,y,z,b)=>m.set(x+","+y+","+z,b);
+ for(let x=0;x<9;x++)for(let y=0;y<9;y++){const d=Math.hypot(x-4,y-4)+rnd(x,y,seed)*.9;if(d>5)continue;const h=p.kind=="city"?0:Math.max(0,Math.round(2.6-Math.hypot(x-2,y-2)*.7)),dep=Math.round((5-d)*1.1);
+  for(let z=-dep-1;z<=h;z++)put(x,y,z,z==h?p.block:z>h-2?p.under:rnd(x*3+z,y,seed)>.88?p.ore:p.rock);
+  if(p.kind=="lava"&&(x+y==9||x+y==10)&&h==0)put(x,y,0,"magma_block")}
+ if(p.kind=="tree"){for(let z=1;z<5;z++)put(5,5,z,"oak_log");for(let x=3;x<8;x++)for(let y=3;y<8;y++)for(let z=4;z<7;z++)if(Math.abs(x-5)+Math.abs(y-5)+(z-4)<4)put(x,y,z,"oak_leaves");put(7,4,1,"pumpkin")}
+ if(p.kind=="lava")for(const[x,y,h]of[[6,2,4],[2,6,5],[6,6,2]])for(let z=1;z<=h;z++)put(x,y,z,z==h?"shroomlight":"blackstone");
+ if(p.kind=="ice")for(const[x,y,h]of[[6,3,5],[5,3,3],[6,4,3],[3,6,4],[7,5,2]])for(let z=1;z<=h;z++)put(x,y,z,"packed_ice");
+ if(p.kind=="city"){for(const[x,y,h,b]of[[2,2,7,"copper_block"],[3,2,5,"copper_block"],[2,5,4,"bricks"],[5,3,3,"oxidized_copper"],[5,2,3,"oxidized_copper"],[6,6,2,"bricks"]])for(let z=1;z<=h;z++)put(x,y,z,z%2==0&&z<h?"glowstone":b)}
+ return m}
+const sprites={};
+// Each island is drawn once into its own picture, then only moved and scaled.
+function sprite(i){const p=PACKS[i],R=34*Math.min(2,cv.width/1280),k=[i,p.block,p.tp,R].join();if(sprites[i]?.k==k)return sprites[i];
+ const c=document.createElement("canvas"),W=c.width=Math.ceil(R*18),H=c.height=Math.ceil(R*23),cx=W/2,cy=R*10,m=island(p,i),tp=p.tp,main=g;g=c.getContext("2d");
+ const P=(x,y,z)=>[cx+(x-y)*C*R,cy+(x+y)*.5*R-z*R],has=(x,y,z)=>m.has(x+","+y+","+z);
+ [...m].map(([k,b])=>[k.split(",").map(Number),b]).sort((a,b)=>(a[0][0]+a[0][1]+a[0][2])-(b[0][0]+b[0][1]+b[0][2])).forEach(([[x,y,z],b])=>{
+  if(!has(x,y,z+1))quad(tex(b,"top",tp,1),P(x,y,z+1),P(x+1,y,z+1),P(x,y+1,z+1));
+  if(!has(x,y+1,z))quad(tex(b,"left",tp,.8),P(x,y+1,z+1),P(x+1,y+1,z+1),P(x,y+1,z));
+  if(!has(x+1,y,z))quad(tex(b,"right",tp,.58),P(x+1,y+1,z+1),P(x+1,y,z+1),P(x+1,y+1,z))});
+ g=main;return sprites[i]={k,c}}
+function drawIsland(i,cx,cy,s){const c=sprite(i).c;g.imageSmoothingEnabled=true;g.imageSmoothingQuality="high";g.drawImage(c,cx-s*9,cy-s*10,s*18,s*23)}
+function sky(){g.fillStyle=css(bgNow());g.fillRect(0,0,1280,800)}
+const edge=p=>p.ink[1]=="f"?"#120a10":p.ink;
+const SLOT=[[-170,205,15],[165,330,15],[640,222,34],[1115,330,15],[1450,205,15]];
+function home(){const p=PACKS[sel],v=val("pos"),z=T.home?val("home"):1;sky();const list=[];
+ for(let i=0;i<4;i++)for(let d=mod4(i-v)-4;d<=2;d+=4)if(d>=-2){const a=Math.min(3,Math.floor(d+2)),f=d+2-a,q=SLOT[a].map((c,k)=>c+(SLOT[a+1][k]-c)*f);list.push([i,...q])}
+ list.sort((a,b)=>a[3]-b[3]).forEach(([i,x,y,s])=>{if(i==sel)s*=1.35-.35*z;else x+=(x<640?-1:1)*(1-z)*160;drawIsland(i,x,y,s);if(i!=sel)hot.push([x-90,y-120,180,260,()=>act(x<640?"left":"right")])});
+ hot.push([400,60,480,520,()=>act("x")]);
+ const off=target-v;g.globalAlpha=Math.max(0,1-Math.abs(off)*1.6);const w=tw(p.n)*11,x0=640+off*260;slab(p.n,x0-w/2,596,11,"#fff",edge(p));text(p.sub+"  ·  "+p.last,x0,712,22,p.ink,"center");g.globalAlpha=1;
+ text("20:14",60,64,26,p.ink);letters("MODEAM",(u,v)=>[1080+u*4,40+v*4],p.ink);
+ let x=hint(330,"A","Play",p,()=>act("a"));x=hint(x,"X","Open pack",p,()=>act("x"));hint(x,"☰","New pack",p,()=>{toast="New pack comes later";draw()})}
+function cube(){const p=PACKS[sel],t=val("open");sky();const N=6,s=52*(.7+.3*t),cx=820,cy=112+(1-t)*94,tp=p.tp,b=p.block;
+ const G=(x,y)=>[cx+(x-y)*C*s,cy+(x+y)*.5*s+N*s];
+ // Blocky shadow on the ground, falling away from the light on the left.
+ g.fillStyle=css(bgNow(),p.ink[1]=="f"?.55:.72);g.beginPath();const cell=.5;for(let X=0;X<N+3.5;X+=cell)for(let Y=-2.5;Y<N+.5;Y+=cell){const k=Math.max(0,X+cell-N);if(X<N||Y<-k*.7-.01||Y>=N-k*.7||k>3)continue;[G(X,Y),G(X+cell+.02,Y),G(X+cell+.02,Y+cell+.02),G(X,Y+cell+.02)].forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.closePath()}g.fill();
+ const lift=[0,1,2].map(f=>.9*val("l"+f));
+ const M=[(u,v,o)=>[u,v,N+o],(u,v,o)=>[u,N+o,N-v],(u,v,o)=>[N+o,N-u,N-v]];
+ const S=(x,y,z)=>[cx+(x-y)*C*s,cy+(x+y)*.5*s+(N-z)*s];const side=["top","left","right"],lum=[1,.8,.58],names=["PLAY","MODS","WORLDS"];
+ [0,1,2].sort((a,b)=>lift[a]-lift[b]).forEach(f=>{const on=f==face,h=lift[f]/.9,A=(u,v,o=lift[f])=>S(...M[f](u,v,o));
+  if(h>.01){const E=f==0?[[[0,N],[N,N],1],[[N,N],[N,0],2]]:f==1?[[[0,0],[N,0],0],[[N,0],[N,N],2]]:[[[N,0],[0,0],0],[[0,N],[0,0],1]];
+   for(const[a,c,k]of E)poly([A(...a),A(...c),A(...c,0),A(...a,0)],["#fff","#d9d9d9","#a9a9a9"][k])}
+  quad(tex(b,side[f],tp,Math.round((lum[f]*.72+(1-lum[f]*.72)*h)*24)/24),A(0,0),A(N,0),A(0,N),0);
+  if(h>.01){const r=.16*h;for(const q of[[[0,0],[N,0],[N,r],[0,r]],[[0,N-r],[N,N-r],[N,N],[0,N]],[[0,0],[r,0],[r,N],[0,N]],[[N-r,0],[N,0],[N,N],[N-r,N]]])poly(q.map(a=>A(...a)),"#fff")}
+  const w=tw(names[f]),q=(N-1.1)/w,vy=(N-7*q)/2;for(const[d,c]of[[.17,"#0d0b12"],[.11,"#0d0b12"],[.05,"#0d0b12"],[0,on?"#fff":"#d8d5cc"]])letters(names[f],(u,v)=>A(.55+u*q+d,vy+v*q+d),c);
+  const mid=A(N/2,N/2);hot.push([mid[0]-110,mid[1]-80,220,160,()=>{if(on)act("a");else turn(f)}])});
+ text("20:14",60,64,26,p.ink);p.n.split(" ").forEach((w,i)=>slab(w,60,120+i*88,10,"#fff",edge(p)));const y=p.n.includes(" ")?326:238;text(p.sub,60,y,22,p.ink);text(p.last,60,y+34,22,p.ink);
+ let x=hint(60,"A",names[face][0]+names[face].slice(1).toLowerCase(),p,()=>act("a"));x=hint(x,"X","Change block",p,()=>act("x"));hint(x,"B","Back",p,()=>act("b"))}
+const COLS=7;
+function picker(){const p=PACKS[sel];sky();const b=PICK[pick],nice=b.replace(/_/g," ").replace(/^./,c=>c.toUpperCase());
+ text("Pick a block for "+p.n.toLowerCase().replace(/\b./g,c=>c.toUpperCase()),60,66,28,p.ink);
+ oneBlock(b,ptp,220,320,140);text(nice,220,640,28,p.ink,"center");
+ TPS.forEach((n,i)=>{const x=480+i*250;g.fillStyle=i==ptp?p.ink:mul(p.bg,p.ink[1]=="f"?1.4:.86);g.fillRect(x,100,238,48);text(n,x+119,132,20,i==ptp?p.bg:p.ink,"center");hot.push([x,100,238,48,()=>{ptp=i;draw()}])});text("LB / RB",1000,132,20,p.ink);
+ PICK.forEach((k,i)=>{const x=530+(i%COLS)*106,y=196+Math.floor(i/COLS)*126;if(i==pick){g.fillStyle=p.ink;g.fillRect(x-52,y-18,104,120)}oneBlock(k,ptp,x,y+(i==pick?42:41),i==pick?46:40);hot.push([x-52,y-18,104,120,()=>{pick=i;draw()}])});
+ let x=hint(60,"A","Use for this pack",p,()=>act("a"));x=hint(x,"X","Use these textures everywhere",p,()=>act("x"));hint(x,"B","Back",p,()=>act("b"))}
+function draw(){const w=innerWidth,h=innerHeight,k=Math.min(w/1280,h/800),d=devicePixelRatio||1;const W=Math.round(1280*k),H=Math.round(800*k);if(cv.width!=Math.round(W*d)||cv.height!=Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d);cv.style.width=W+"px";cv.style.height=H+"px"}
+ g.setTransform(cv.width/1280,0,0,cv.height/800,0,0);hot=[];({home,cube,pick:picker})[screen]();
+ if(toast){const p=PACKS[sel];g.fillStyle=p.ink;g.fillRect(380,24,520,54);text(toast,640,59,22,p.bg,"center")}}
+let target=0;
+function slide(d){target+=d;sel=mod4(target);to("pos",target,340)}
+function turn(f,now){face=f;for(let i=0;i<3;i++)to("l"+i,+(i==f),now?1:200)}
+function open(from=0){to("open",1,300,from)}
+function act(a){toast="";const p=PACKS[sel];
+ if(screen=="home"){if(a=="left"||a=="lb")slide(-1);if(a=="right"||a=="rb")slide(1);if(a=="a")toast="Preview only: the game would start";if(a=="x"||a=="down"){screen="cube";turn(0,1);open()}}
+ else if(screen=="cube"){if(a=="up")turn(0);if(a=="left")turn(1);if(a=="right")turn(2);if(a=="lb"||a=="rb"){slide(a=="lb"?-1:1);open(.5)}if(a=="b"){screen="home";to("home",1,300,0)}if(a=="x"){screen="pick";pick=Math.max(0,PICK.indexOf(p.block));ptp=p.tp}if(a=="a")toast=["Preview only: the game would start","Mods screen comes later","Worlds screen comes later"][face]}
+ else{const n=PICK.length;if(a=="left"&&pick%COLS)pick--;if(a=="right"&&pick%COLS<COLS-1&&pick<n-1)pick++;if(a=="up"&&pick>=COLS)pick-=COLS;if(a=="down"&&pick+COLS<n)pick+=COLS;if(a=="lb")ptp=0;if(a=="rb")ptp=1;if(a=="b"){screen="cube";open(.5)}if(a=="a"){p.block=PICK[pick];p.tp=ptp;screen="cube";open(.5)}if(a=="x"){PACKS.forEach(q=>q.tp=ptp);toast=TPS[ptp]+" used everywhere"}}
+ draw()}
+onkeydown=e=>{const k={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",q:"lb",e:"rb",Enter:"a",x:"x",Escape:"b",Backspace:"b"}[e.key];if(k){e.preventDefault();act(k)}};
+cv.onclick=e=>{const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*1280,y=(e.clientY-r.top)/r.height*800;const h=[...hot].reverse().find(h=>x>=h[0]&&x<=h[0]+h[2]&&y>=h[1]&&y<=h[1]+h[3]);if(h)h[4]()};
+onresize=draw;
+let was={};(function pad(){const G=[...navigator.getGamepads?.()||[]].find(Boolean);if(G){const x=G.axes[0],y=G.axes[1],b=i=>G.buttons[i]?.pressed;const now={up:b(12)||y<-.6,down:b(13)||y>.6,left:b(14)||x<-.6,right:b(15)||x>.6,lb:b(4),rb:b(5),a:b(0),b:b(1),x:b(2)};for(const k in now)if(now[k]&&!was[k])act(k);was=now}requestAnimationFrame(pad)})();
+Promise.all(Object.entries(TEX).map(([k,v])=>new Promise(r=>{const i=new Image;i.onload=r;i.onerror=r;i.src="data:image/png;base64,"+v;img[k]=i}))).then(()=>{cv.focus();draw()});
+</script></body></html>

@@ -1,0 +1,3 @@
+target/
+# Contains Mojang textures from the local install; never commit or publish.
+mockups/combined.html

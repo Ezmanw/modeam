@@ -1,0 +1,308 @@
+export struct Island { art: image, title: image, has-title: bool, stack: image, stack-width: float, name: string, sub: string }
+export struct Hint { key: string, label: string }
+export struct Row { title: string, sub: string, state: string, dim: bool, icon: image, has-icon: bool, letter: string }
+
+export enum Screen { home, cube, blocks, content, create, account }
+
+component Label inherits Text { font-weight: 700; vertical-alignment: center; }
+
+export component Main inherits Window {
+    title: "Modeam";
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    background: bg;
+
+    in property <Screen> screen;
+    in property <color> bg-color;
+    in property <color> ink;
+    property <color> bg: bg-color;
+    animate bg { duration: 340ms; easing: ease-out; }
+
+    // One unit is a pixel on a Steam Deck; everything scales from that.
+    out property <length> u: min(root.width / 1280, root.height / 800);
+    property <length> ox: (root.width - 1280 * u) / 2;
+    property <length> oy: (root.height - 800 * u) / 2;
+
+    in property <[Island]> islands;
+    in property <int> selected;
+    property <float> pos: selected;
+    animate pos { duration: 340ms; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
+
+    // How far each screen has come in, 0 to 1.
+    property <float> home-in: screen == Screen.home ? 1 : 0;
+    property <float> cube-in: screen == Screen.cube ? 1 : 0;
+    property <float> blocks-in: screen == Screen.blocks ? 1 : 0;
+    property <float> list-in: screen == Screen.content || screen == Screen.create ? 1 : 0;
+    property <float> account-in: screen == Screen.account ? 1 : 0;
+    animate home-in, cube-in, blocks-in, list-in, account-in { duration: 260ms; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
+
+    in property <int> face;
+    in property <int> cube-revision;
+    property <float> top-lift: face == 0 ? 1 : 0;
+    property <float> left-lift: face == 1 ? 1 : 0;
+    property <float> right-lift: face == 2 ? 1 : 0;
+    animate top-lift, left-lift, right-lift { duration: 200ms; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
+    // Drawn afresh for every frame of the animation above.
+    pure callback draw-cube(float, float, float, length, int) -> image;
+
+    in property <[Hint]> hints;
+    in property <string> toast;
+
+    in property <string> heading;
+    in property <[string]> tabs;
+    in property <int> tab;
+    in property <[Row]> rows;
+    in property <int> line;
+    in property <string> note;
+    in property <string> search;
+    in property <bool> searching;
+
+    in property <[image]> block-art;
+    in property <int> block;
+    in property <string> block-name;
+    in property <image> block-large;
+
+    in property <image> qr;
+    in property <image> code-art;
+    in property <bool> has-code;
+    in property <string> account-title;
+    in property <string> account-text;
+
+    in property <bool> icons;
+    in property <string> busy;
+    in property <bool> busy-stoppable;
+    in property <string> busy-detail;
+    in property <float> busy-part;
+
+    callback act(string);
+    callback pick-row(int);
+    callback pick-block(int);
+    callback pick-tab(int);
+    callback pick-face(int);
+    callback key(string) -> bool;
+    callback resized();
+    changed u => { resized(); }
+
+    keys := FocusScope {
+        key-pressed(e) => { root.key(e.text) ? accept : reject }
+    }
+    forward-focus: keys;
+
+    // ---- Islands
+    if home-in > 0.01: Rectangle {
+        opacity: home-in;
+        for item[i] in islands: Rectangle {
+            property <float> d: i - pos;
+            property <float> far: abs(d);
+            property <float> near: min(1, far);
+            property <float> beyond: max(0, far - 1);
+            property <float> side: d < 0 ? -1 : 1;
+            property <float> scale: (34 - 19 * near) * (1.25 - 0.25 * home-in);
+            property <length> cx: ox + (640 + side * (475 * near + 330 * beyond)) * u;
+            property <length> cy: oy + (212 + 118 * near - 125 * min(1, beyond)) * u;
+            visible: far < 2.6;
+            x: cx - scale * 9 * u;
+            y: cy - scale * 10 * u;
+            width: scale * 18 * u;
+            height: scale * 23 * u;
+            Image { width: 100%; height: 100%; source: item.art; image-fit: fill; }
+            TouchArea {
+                y: parent.height * 0.2; height: parent.height * 0.6;
+                clicked => { root.act(i < root.selected ? "left" : i > root.selected ? "right" : "x"); }
+            }
+        }
+        for item[i] in islands: Rectangle {
+            property <float> d: i - pos;
+            property <length> cx: ox + (640 + d * 260) * u;
+            visible: abs(d) < 0.7;
+            opacity: max(0, 1 - abs(d) * 1.6);
+            x: 0; y: 0;
+            if item.has-title: Image {
+                property <length> w: min(1180 * u, 87 * u * self.source.width / self.source.height);
+                source: item.title;
+                width: w; height: w * self.source.height / max(1, self.source.width);
+                x: cx - self.width / 2; y: oy + 594 * u;
+            }
+            if !item.has-title: Label {
+                text: item.name; color: ink; font-size: 60 * u;
+                x: cx - self.width / 2; y: oy + 596 * u;
+            }
+            Label { text: item.sub; color: ink; font-size: 22 * u; x: cx - self.width / 2; y: oy + 690 * u; }
+        }
+    }
+
+    // ---- Cube
+    if cube-in > 0.01: Rectangle {
+        opacity: cube-in;
+        property <float> grow: 0.8 + 0.2 * cube-in;
+        cube-art := Image {
+            property <length> edge: 312 * u;
+            // The picture is 3 x 2.4 cube edges, with the cube's base corner at 1.05, 1.2.
+            width: 3 * edge * grow; height: 2.4 * edge * grow;
+            x: ox + 880 * u - 1.05 * edge * grow;
+            y: oy + 424 * u - 1.2 * edge * grow;
+            source: root.draw-cube(top-lift, left-lift, right-lift, edge, cube-revision);
+            image-fit: fill;
+        }
+        for f in [ { n: 0, x: 880, y: 268 }, { n: 1, x: 745, y: 580 }, { n: 2, x: 1015, y: 580 } ]: TouchArea {
+            x: ox + (f.x - 110) * u; y: oy + (f.y - 85) * u; width: 220 * u; height: 170 * u;
+            clicked => { root.pick-face(f.n); }
+        }
+        for item[i] in islands: Rectangle {
+            visible: i == selected;
+            x: ox + 60 * u; y: oy + 90 * u; width: 440 * u; height: 300 * u;
+            property <length> below: (item.has-title ? min(480, item.stack-width) * item.stack.height / max(1, item.stack.width) + 14 : 76) * u;
+            if item.has-title: Image {
+                source: item.stack; x: 0; y: 0;
+                width: min(480, item.stack-width) * u; height: self.width * self.source.height / max(1, self.source.width);
+            }
+            if !item.has-title: Label { text: item.name; color: ink; font-size: 48 * u; x: 0; y: 0; width: 440 * u; overflow: elide; }
+            Label { text: item.sub; color: ink; font-size: 22 * u; x: 0; y: below; }
+        }
+    }
+
+    // ---- Block picker
+    if blocks-in > 0.01: Rectangle {
+        opacity: blocks-in;
+        Label { text: heading; color: ink; font-size: 28 * u; x: ox + 60 * u; y: oy + 40 * u; }
+        Image { source: block-large; x: ox + 70 * u; y: oy + 190 * u; width: 300 * u; height: 330 * u; }
+        Label { text: block-name; color: ink; font-size: 26 * u; x: ox + 60 * u; width: 320 * u; y: oy + 550 * u; horizontal-alignment: center; wrap: word-wrap; }
+        for art[i] in block-art: Rectangle {
+            property <bool> on: i == block;
+            x: ox + (440 + mod(i, 7) * 112) * u; y: oy + (164 + floor(i / 7) * 132) * u;
+            width: 104 * u; height: 124 * u;
+            background: on ? ink : transparent;
+            Image {
+                property <float> z1: on ? 1 : 0.84;
+                animate z1 { duration: 120ms; easing: ease-out; }
+                source: art; width: 100 * u * z1; height: 110 * u * z1;
+            }
+            TouchArea { clicked => { root.pick-block(i); } }
+        }
+    }
+
+    // ---- Lists: mods, packs, shaders, worlds and pack creation
+    if list-in > 0.01: Rectangle {
+        opacity: list-in;
+        property <length> top: (tabs.length > 0 ? 168 : 120) * u;
+        Label { text: heading; color: ink; font-size: 28 * u; x: ox + 60 * u; y: oy + 40 * u; width: 1160 * u; overflow: elide; }
+        if searching || search != "": Rectangle {
+            x: ox + 760 * u; y: oy + 34 * u; width: 460 * u; height: 48 * u; background: ink;
+            Label { text: search + (searching ? "_" : ""); color: bg-color; font-size: 22 * u; x: 16 * u; width: parent.width - 32 * u; height: 100%; overflow: elide; }
+        }
+        Rectangle {
+            clip: true;
+            x: ox + 40 * u; y: oy + top; width: 1200 * u; height: 540 * u;
+            property <length> scroll: max(0, min(line - 2, rows.length - 6)) * 90 * u;
+            animate scroll { duration: 180ms; easing: cubic-bezier(0.215, 0.61, 0.355, 1); }
+            for r[i] in rows: Rectangle {
+                property <bool> on: i == line;
+                property <length> shift: on ? 0 * u : 7 * u;
+                animate shift { duration: 120ms; easing: ease-out; }
+                x: 20 * u; y: i * 90 * u - scroll; width: 1160 * u; height: 82 * u;
+                visible: self.y > -90 * u && self.y < 540 * u;
+                Rectangle { x: 7 * u; y: 7 * u; width: 1150 * u; height: 74 * u; background: on ? #00000059 : transparent; }
+                Rectangle {
+                    x: shift; y: shift; width: 1150 * u; height: 74 * u;
+                    background: on ? ink : ink.with-alpha(0.12);
+                    property <color> fg: on ? bg-color : ink;
+                    property <length> tx: (icons ? 88 : 22) * u;
+                    if icons && r.has-icon: Image { source: r.icon; x: 9 * u; y: 9 * u; width: 56 * u; height: 56 * u; opacity: r.dim ? 0.5 : 1; }
+                    if icons && !r.has-icon: Rectangle { x: 9 * u; y: 9 * u; width: 56 * u; height: 56 * u; background: fg.with-alpha(0.14);
+                        Label { text: r.letter; color: fg; font-size: 28 * u; } }
+                    Label { text: r.title; color: fg; opacity: r.dim ? 0.55 : 1; font-size: 24 * u; x: tx; y: r.sub == "" ? 0 : 9 * u; height: r.sub == "" ? parent.height : self.preferred-height; width: 1000 * u - tx; overflow: elide; }
+                    if r.sub != "": Label { text: r.sub; color: fg; opacity: 0.8; font-size: 18 * u; x: tx; y: 42 * u; width: 1000 * u - tx; overflow: elide; }
+                    Label { text: r.state; color: fg; font-size: 22 * u; x: parent.width - self.width - 22 * u; height: 100%; }
+                }
+                TouchArea { clicked => { root.pick-row(i); } }
+            }
+        }
+        if note != "": Label { text: note; color: ink; font-size: 24 * u; x: ox + 60 * u; y: oy + top + (22 + rows.length * 90) * u; width: 1160 * u; wrap: word-wrap; }
+    }
+
+    // ---- Signing in
+    if account-in > 0.01: Rectangle {
+        opacity: account-in;
+        property <length> tx: ox + (has-code ? 600 : 140) * u;
+        property <length> tw: (has-code ? 600 : 1000) * u;
+        if has-code: Rectangle {
+            x: ox + 100 * u; y: oy + 170 * u; width: 420 * u; height: 420 * u;
+            Rectangle { x: 10 * u; y: 10 * u; width: 420 * u; height: 420 * u; background: #00000059; }
+            Rectangle { background: white; }
+            Image { source: qr; width: 380 * u; height: 380 * u; image-rendering: pixelated; }
+        }
+        Label { text: account-title; color: ink; font-size: 44 * u; x: tx; width: tw; y: oy + (has-code ? 170 : 270) * u; wrap: word-wrap; horizontal-alignment: has-code ? left : center; }
+        Label { text: account-text; color: ink; font-size: 24 * u; x: tx; width: tw; y: oy + (has-code ? 250 : 350) * u; wrap: word-wrap; horizontal-alignment: has-code ? left : center; }
+        if has-code: Image {
+            property <length> h: 72 * u;
+            source: code-art; x: tx; y: oy + 440 * u;
+            height: h; width: h * self.source.width / max(1, self.source.height);
+        }
+        if has-code: Label { text: "Waiting for you to sign in"; color: ink; font-size: 22 * u; x: tx; y: oy + 550 * u; }
+    }
+
+    // ---- Tabs, shared by the picker and lists
+    if screen != Screen.home && screen != Screen.cube && screen != Screen.account && tabs.length > 0: Rectangle {
+        x: ox + (screen == Screen.blocks ? 440 : 60) * u; y: oy + 100 * u; width: 1200 * u; height: 48 * u;
+        HorizontalLayout {
+            alignment: start; spacing: 8 * u;
+            for t[i] in tabs: Rectangle {
+                background: i == tab ? ink : ink.with-alpha(0.14);
+                HorizontalLayout { padding-left: 20 * u; padding-right: 20 * u;
+                    Label { text: t; color: i == tab ? bg-color : ink; font-size: 20 * u; }
+                }
+                TouchArea { clicked => { root.pick-tab(i); } }
+            }
+            if tabs.length > 1: HorizontalLayout { padding-left: 14 * u; Label { text: "LB / RB"; color: ink; font-size: 18 * u; } }
+        }
+    }
+
+    // ---- Button hints
+    Rectangle {
+        x: ox + 60 * u; y: oy + 732 * u; width: 1160 * u; height: 48 * u;
+        HorizontalLayout {
+            alignment: screen == Screen.home || (screen == Screen.account && !has-code) ? center : start; spacing: 34 * u;
+            for h in hints: Rectangle {
+                HorizontalLayout {
+                    spacing: 14 * u;
+                    VerticalLayout { alignment: center;
+                        Rectangle {
+                            width: max(40 * u, k.preferred-width + 18 * u); height: 44 * u;
+                            Rectangle { x: 4 * u; y: 4 * u; width: parent.width; height: 40 * u; background: #00000059; }
+                            Rectangle { x: 0; y: 0; width: parent.width; height: 40 * u; background: ink; }
+                            k := Label { x: 0; y: 0; width: parent.width; height: 40 * u; horizontal-alignment: center; text: h.key; color: bg-color; font-size: (h.key.character-count > 1 ? 16 : 22) * u; }
+                        }
+                    }
+                    Label { text: h.label; color: ink; font-size: 22 * u; }
+                }
+                TouchArea { clicked => { root.act(h.key == "≡" ? "menu" : h.key.to-lowercase()); } }
+            }
+        }
+    }
+
+    // ---- Work in progress
+    if busy != "": Rectangle {
+        background: #0b0a10e0;
+        TouchArea { }
+        Label { text: busy; color: white; font-size: 40 * u; x: ox + 140 * u; y: oy + 300 * u; width: 1000 * u; horizontal-alignment: center; overflow: elide; }
+        if busy-part >= 0: Rectangle {
+            x: ox + 340 * u; y: oy + 384 * u; width: 600 * u; height: 28 * u; background: #ffffff2a;
+            Rectangle { x: 0; width: parent.width * busy-part; background: white; animate width { duration: 150ms; } }
+        }
+        Label { text: busy-detail; color: #e6e3da; font-size: 22 * u; x: ox + 140 * u; y: oy + 430 * u; width: 1000 * u; horizontal-alignment: center; wrap: word-wrap; }
+        if busy-stoppable: Rectangle {
+            x: ox + 560 * u; y: oy + 732 * u; width: 160 * u; height: 44 * u;
+            Rectangle { x: 0; y: 0; width: 40 * u; height: 40 * u; background: white;
+                Label { text: "B"; color: #0b0a10; font-size: 22 * u; } }
+            Label { text: "Cancel"; color: white; font-size: 22 * u; x: 54 * u; y: 0; height: 40 * u; }
+            TouchArea { clicked => { root.act("b"); } }
+        }
+    }
+
+    if toast != "": Rectangle {
+        x: ox + (1280 * u - self.width) / 2; y: screen == Screen.home ? oy + 24 * u : oy + 716 * u - self.height; width: min(1160 * u, t.preferred-width + 48 * u); height: t.preferred-height + 28 * u;
+        Rectangle { x: 5 * u; y: 5 * u; width: parent.width; height: parent.height; background: #00000059; }
+        Rectangle { background: ink; }
+        t := Label { text: toast; color: bg-color; font-size: 22 * u; x: 24 * u; width: min(1112 * u, self.preferred-width); height: parent.height; wrap: word-wrap; }
+    }
+}
